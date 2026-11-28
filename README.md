@@ -1,5 +1,7 @@
 # Booking Quality Engineering
 
+[![Booking CI](https://github.com/vahidjazbani/booking-quality-engineering/actions/workflows/booking-ci.yml/badge.svg?branch=main)](https://github.com/vahidjazbani/booking-quality-engineering/actions/workflows/booking-ci.yml?query=branch%3Amain)
+
 A Playwright test suite for [Restful Booker Platform](https://github.com/mwinteringham/restful-booker-platform). The first scenario checks that a guest can book a room in the browser and that the booking service returns the reservation with the correct room and dates.
 
 ## Booking scenario
