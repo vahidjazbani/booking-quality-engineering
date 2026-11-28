@@ -1,0 +1,93 @@
+name: Booking CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  booking-smoke:
+    name: Typecheck and booking smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the framework
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install framework dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Check out Restful Booker
+        uses: actions/checkout@v6
+        with:
+          repository: mwinteringham/restful-booker-platform
+          ref: 2069ba1c622c7327395d329eccdbe4e8ea90349f
+          path: .ci/restful-booker-platform
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '26'
+
+      - name: Install Maven 3.9.14
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=apache-maven-3.9.14-bin.tar.gz
+          base=https://archive.apache.org/dist/maven/maven-3/3.9.14/binaries
+          curl -fsSL --retry 3 "$base/$archive" -o "$archive"
+          curl -fsSL --retry 3 "$base/$archive.sha512" -o "$archive.sha512"
+          printf '%s  %s\n' "$(cat "$archive.sha512")" "$archive" | sha512sum --check
+          tar -xzf "$archive"
+          echo "$RUNNER_TEMP/apache-maven-3.9.14/bin" >> "$GITHUB_PATH"
+
+      - name: Build Restful Booker services
+        working-directory: .ci/restful-booker-platform
+        run: >
+          mvn -B --no-transfer-progress -DskipTests
+          -pl auth,booking,room,report,branding,message -am package
+
+      - name: Install Restful Booker frontend dependencies
+        working-directory: .ci/restful-booker-platform/assets
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run booking smoke
+        shell: bash
+        run: |
+          export TMPDIR="$RUNNER_TEMP/booking-service-logs"
+          mkdir -p "$TMPDIR"
+          bash scripts/test-local.sh .ci/restful-booker-platform tests/booking.spec.ts
+
+      - name: Upload smoke report and service logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: booking-smoke-results
+          path: |
+            playwright-report/
+            test-results/
+            ${{ runner.temp }}/booking-service-logs/
+          if-no-files-found: ignore
+          retention-days: 7
